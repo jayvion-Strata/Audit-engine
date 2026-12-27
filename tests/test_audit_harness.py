@@ -1,33 +1,47 @@
 import json
-import os
+import random
 import sys
+from decimal import Decimal
+from pathlib import Path
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from engine.calculator import ProrationCalculator
+import pytest
 
-def run_phase_1_tests():
-    fixtures_path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "golden_cases.json")
-    with open(fixtures_path, "r") as f:
-        test_cases = json.load(f)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from engine.calculator import ProrationCalculator  # noqa: E402
 
-    print("Running Phase 1 Verification Harness...\n")
-    all_passed = True
-    for case in test_cases:
-        p = case["inputs"]
-        calc = ProrationCalculator(acv=p["acv"], days_elapsed=p["days_elapsed"], discount=p["discount"])
-        result = calc.audit(case["candidate_submission"])
-        verdict_ok = result["verdict"] == case["expected_verdict"]
-        error_ok = result["error_code"] == case["expected_error"]
-        status = "[OK]" if (verdict_ok and error_ok) else "[FAIL]"
-        if not (verdict_ok and error_ok):
-            all_passed = False
-        print(f"{status} {case['case_id']}: Expected {case['expected_verdict']} ({case['expected_error']}) -> Got {result['verdict']} ({result['error_code']})")
+CASES = json.loads((ROOT / "fixtures" / "golden_cases.json").read_text(encoding="utf-8"))
 
-    if all_passed:
-        print("\nPHASE 1 COMPLETE: All deterministic assertions verified successfully.")
-    else:
-        print("\nPHASE 1 FAILED: Logic mismatch detected.")
-        sys.exit(1)
 
-if __name__ == "__main__":
-    run_phase_1_tests()
+def make(inputs):
+    return ProrationCalculator(acv=inputs["acv"], days_elapsed=inputs["days_elapsed"], discount=inputs["discount"])
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["case_id"] for c in CASES])
+def test_known_answers(case):
+    result = make(case["inputs"]).audit(case["candidate_submission"])
+    assert result["verdict"] == case["expected_verdict"]
+    assert result["error_code"] == case["expected_error"]
+
+
+def test_worked_example_in_readme():
+    truth = make({"acv": 36500, "days_elapsed": 73, "discount": 2500}).get_ground_truth()
+    assert truth["unearned_gross"] == Decimal("29200.00")
+    assert truth["etf_penalty"] == Decimal("5840.00")
+    assert truth["tax_adjustment"] == Decimal("3129.00")
+    assert truth["final_payout"] == Decimal("23989.00")
+
+
+def test_signing_credit_is_kept_from_day_180():
+    assert make({"acv": 36500, "days_elapsed": 179, "discount": 2500}).get_ground_truth()["clawback"] == 2500
+    assert make({"acv": 36500, "days_elapsed": 180, "discount": 2500}).get_ground_truth()["clawback"] == 0
+
+
+def test_correct_answer_always_passes_and_mistakes_never_do():
+    rng = random.Random(1)
+    for _ in range(2000):
+        calc = ProrationCalculator(rng.randint(25, 85) * 1000, rng.randint(45, 110), rng.randint(2, 6) * 1000)
+        assert calc.audit(float(calc.get_ground_truth()["final_payout"]))["verdict"] == "PASS"
+        for code, value in calc.get_diagnostic_traps().items():
+            result = calc.audit(float(value))
+            assert (result["verdict"], result["error_code"]) == ("FAIL", code)

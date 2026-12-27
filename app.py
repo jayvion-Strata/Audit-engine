@@ -4,10 +4,10 @@ import streamlit as st
 from decimal import Decimal
 from engine.calculator import ProrationCalculator
 
-st.set_page_config(page_title="Operational Capability Audit", layout="centered")
+st.set_page_config(page_title="Find the mistake", layout="centered")
 
-st.title("Enterprise Billing Capability Audit")
-st.caption("Operational Stress-Test: SaaS Proration & Clawback (3-Minute Simulation)")
+st.title("Find the mistake behind the mistake")
+st.caption("A practice task: work out the final payment when a customer ends a contract early.")
 
 if "scenario" not in st.session_state:
     acv = float(random.randint(25, 85) * 1000)
@@ -18,14 +18,14 @@ if "scenario" not in st.session_state:
         "acv": acv,
         "days_elapsed": days_elapsed,
         "discount": discount,
-        "company": random.choice(["Acme Cloud Corp", "Apex Logistics", "Vanguard Financial", "Starlight Media"])
+        "company": random.choice(["Acme Cloud Corp", "Apex Logistics", "Northfield Finance", "Starlight Media"])
     }
     st.session_state.audit_result = None
 
 sc = st.session_state.scenario
 calc = ProrationCalculator(acv=sc["acv"], days_elapsed=sc["days_elapsed"], discount=sc["discount"])
 
-@st.cache_data(show_spinner="Formatting scenario ticket...")
+@st.cache_data(show_spinner="Preparing your task...")
 def get_scenario_ticket(company, acv, days_elapsed, discount):
     # Standard clean enterprise fallback ticket
     fallback_ticket = f"""
@@ -69,19 +69,19 @@ Keep it professional, urgent, and concise. Do NOT do any math calculations. Form
         )
         return response.text
     except Exception:
-        # If Gemini's API gateway rejects the AQ key, cleanly return the standard scenario ticket
+        # If the AI service fails, use the standard task
         return fallback_ticket
 
-st.markdown("### Incoming Task Context")
+st.markdown("### Your task")
 ticket_text = get_scenario_ticket(sc["company"], sc["acv"], sc["days_elapsed"], sc["discount"])
 st.info(ticket_text)
 
 st.markdown("---")
-st.subheader("Your Operational Output")
-st.write("Calculate the final net payout (including VAT) due to the customer.")
+st.subheader("Your answer")
+st.write("Work out the final payment due to the customer, including VAT. Round each step to the cent.")
 
 user_payout = st.number_input(
-    "Enter Net Settlement Amount ($):",
+    "Final payment ($)",
     min_value=0.0,
     max_value=200000.0,
     step=0.01,
@@ -91,29 +91,29 @@ user_payout = st.number_input(
 col1, col2 = st.columns([1, 2])
 
 with col1:
-    if st.button("Submit Audit Calculation", type="primary"):
+    if st.button("Check my answer", type="primary"):
         st.session_state.audit_result = calc.audit(user_payout)
 
 with col2:
-    if st.button("New Randomized Scenario"):
+    if st.button("New task"):
         st.session_state.clear()
         st.rerun()
 
 if st.session_state.audit_result:
     res = st.session_state.audit_result
     st.markdown("---")
-    st.subheader("Automated Competency Evaluation")
+    st.subheader("Result")
 
     if res["verdict"] == "PASS":
-        st.success("VERDICT: PASS — Calculation exact to the cent.")
+        st.success("Correct. You used every rule in the right order.")
     else:
-        st.error(f"VERDICT: FAIL — Operational Variance: ${res['variance']:+,.2f}")
+        st.error(f"Not right yet. Your answer is ${abs(res['variance']):,.2f} too {'high' if res['variance'] > 0 else 'low'}.")
         
         if res["error_code"] == "ERR_ML_01":
-            st.warning("**Diagnostic Failure: DISCOUNT_CLAWBACK_OMITTED**  \nThe candidate omitted the 180-day conditional clawback clause, over-refunding the client.")
+            st.warning("**You missed the signing credit.**  \nThe customer left before day 180, so the credit must be taken back.")
         elif res["error_code"] == "ERR_ML_02":
-            st.warning("**Diagnostic Failure: INVERTED_ORDER_OF_OPERATIONS**  \nThe candidate deducted the discount prior to computing the 20% penalty.")
+            st.warning("**Your steps are in the wrong order.**  \nWork out the 20% fee on the full unused amount first, then take off the credit.")
         elif res["error_code"] == "ERR_ML_03":
-            st.warning("**Diagnostic Failure: GROSS_TAX_APPLICATION**  \nThe candidate applied the 15% VAT to the gross balance instead of the net settlement base.")
+            st.warning("**You taxed the wrong amount.**  \nAdd VAT only to what is left at the end.")
         else:
-            st.warning("**Diagnostic Failure: UNCLASSIFIED_CALCULATION_ERROR**  \nGeneral arithmetic failure.")
+            st.warning("**This doesn't match a common mistake.**  \nCheck the unused days first: 365 minus the days used.")
